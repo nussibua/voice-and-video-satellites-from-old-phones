@@ -10,7 +10,7 @@ models, Frigate reports door events to Home Assistant over MQTT, and Home Assist
   `select`, screensaver timeout `number`, media player via Sendspin).
 * **HA connects to the phones by mDNS hostname**, not IP: a DHCP change used to leave the integration
   "unavailable" until it was reconfigured.
-* **LLM:** Ollama on a separate machine. Local intents first (`prefer_local_intents`), LLM only as fallback.
+* **LLM:** Ollama in its own container on the same host (a separate machine works too). Local intents first (`prefer_local_intents`), LLM only as fallback.
 * **Everything stays local.** No cloud STT/TTS/LLM.
 
 ## Entities per phone (names are examples)
