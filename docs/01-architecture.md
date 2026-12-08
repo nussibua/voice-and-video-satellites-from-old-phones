@@ -1,19 +1,9 @@
 # Architecture
 
-```
- phones (Kiosk Satellite)           Home Assistant host                 other hosts
- +--------------------+   API      +----------------------+
- | wake word on-device|----------->| Assist pipeline      |--> faster-whisper (STT)
- | mic / speaker      |<-----------| conversation triggers|--> Piper (TTS)
- | dashboard (WebView)|  select    | automations          |--> Ollama (LLM + vision)
- | intercom           |  entity    +---------+------------+
- | Sendspin player ---+------------------+   | MQTT
- +--------------------+                  v   v
-        | Bluetooth                Music Assistant      Frigate (+ face recognition)
-        v                          (Spotify, Audible,         ^
-   BT receiver                      radio, podcasts)          | RTSP via go2rtc
-                                                          door camera
-```
+![Architecture overview](img/architecture.svg)
+
+The diagram in text form: phones talk to Home Assistant, Home Assistant asks Ollama for the language
+models, Frigate reports door events to Home Assistant over MQTT, and Home Assistant switches the phones' dashboards.
 
 * **Satellites:** 3 old phones (Android 12/13), always on power, kiosk launcher = Kiosk Satellite.
   Each phone becomes an `assist_satellite` plus a set of entities (screen light, dashboard-view

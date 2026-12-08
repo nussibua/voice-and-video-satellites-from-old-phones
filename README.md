@@ -13,6 +13,8 @@ and answers **"Who was at the door last?"** by voice.
 > This is documentation plus sanitized examples, not a turn-key package.
 > Entity names, IPs and people are placeholders (`satellite_living`, `192.168.x.x`, `Person A`).
 
+![Overview of the setup: three phones, one Proxmox mini-PC with Home Assistant, Ollama and Frigate, plus camera and music services](docs/img/architecture.svg)
+
 ## What it does
 
 | Feature | How | Doc |
