@@ -1,0 +1,62 @@
+alias: "Intercom by voice"
+description: >
+  "Call <target>" starts an intercom call from the speaking satellite (trigger.device_id) via the ESPHome
+  service esphome.<node>_intercom_call; "hang up" ends it. Same sentence blueprints per target; wake words
+  and common Whisper mis-hearings are aliases of their device.
+  SIMPLIFIED EXAMPLE: the real automation has ~9 blueprints per target and many more aliases.
+mode: parallel
+variables:
+  callers:                 # trigger.device_id of the phone that heard you -> its ESPHome node name
+    "<device-id-living>": ks_satellite_living
+    "<device-id-kid>": ks_satellite_kid
+    "<device-id-studio>": ks_satellite_studio
+  target_nodes: {kid: ks_satellite_kid, living: ks_satellite_living, studio: ks_satellite_studio}
+  target_names: {kid: "Kid Satellite", living: "Living Satellite", studio: "Studio Satellite"}   # names as shown in the app
+  spoken: {kid: "das Kinderzimmer", living: "das Wohnzimmer", studio: "das Studio"}
+  node: "{{ callers.get(trigger.device_id) }}"
+triggers:
+  - trigger: conversation
+    id: kid
+    command:
+      - "(ruf|rufe) [bitte] [(das|den|die)] (Kinderzimmer|Jarvis|Javis) [an]"
+      - "verbinde mich mit [dem] (Kinderzimmer|Jarvis)"
+      - "(ruf|rufe) [bitte] {who} (im|ins) Kinderzimmer [an]"      # also announces the person
+  - trigger: conversation
+    id: living
+    command:
+      - "(ruf|rufe) [bitte] [(das|den|die)] (Wohnzimmer|Nabu|Naboo) [an]"
+      - "verbinde mich mit [dem] (Wohnzimmer|Nabu)"
+  - trigger: conversation
+    id: studio
+    command:
+      - "(ruf|rufe) [bitte] [(das|den|die)] (Studio|Mycroft|Maikroft) [an]"
+      - "verbinde mich mit [dem] (Studio|Mycroft)"
+  - trigger: conversation
+    id: hangup
+    command:
+      - "auflegen"
+      - "Anruf beenden"
+      - "leg auf"
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ node is none }}"
+    then:
+      - set_conversation_response: "Von diesem Gerät aus geht das nicht."
+      - stop: "caller device unknown"
+  - choose:
+      - conditions: [{condition: trigger, id: hangup}]
+        sequence:
+          - action: "{{ 'esphome.' ~ node ~ '_intercom_hangup' }}"
+            data: {}
+          - set_conversation_response: "Anruf beendet."
+      - conditions:
+          - condition: template
+            value_template: "{{ node == target_nodes[trigger.id] }}"   # do not call yourself
+        sequence:
+          - set_conversation_response: "Du bist schon dort."
+    default:
+      - action: "{{ 'esphome.' ~ node ~ '_intercom_call' }}"
+        data:
+          kiosk: "{{ target_names[trigger.id] }}"
+      - set_conversation_response: "Ich rufe {{ spoken[trigger.id] }} an."

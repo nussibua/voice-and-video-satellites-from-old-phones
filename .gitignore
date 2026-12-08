@@ -1,0 +1,12 @@
+secrets/
+*.token
+*.key
+.env
+.env.*
+*_latest.json
+faces/
+*.jpg
+*.webp
+*.mp4
+export/
+*.pdf

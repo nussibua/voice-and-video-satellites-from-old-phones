@@ -1,0 +1,56 @@
+alias: "Last person at the door by voice"
+description: >
+  "Who was at the door last?" is answered locally from the same fields the dashboard view uses:
+  time from input_text.door_last_photo, text (with the face name, if any) from
+  input_text.door_last_person_description. On the asking phone (trigger.device_id) the photo view is shown;
+  returning after 30 s is done by "Satellites: camera/climate views back to the home view".
+mode: parallel
+variables:
+  # trigger.device_id of each phone -> its select / screen light (device ids are placeholders)
+  selects:
+    "<device-id-living>": select.satellite_living_dashboard_view
+    "<device-id-kid>": select.satellite_kid_dashboard_view
+    "<device-id-studio>": select.satellite_studio_dashboard_view
+  lights:
+    "<device-id-living>": light.satellite_living_screen
+    "<device-id-kid>": light.satellite_kid_screen
+    "<device-id-studio>": light.satellite_studio_screen
+  sel: "{{ selects.get(trigger.device_id) }}"
+  lig: "{{ lights.get(trigger.device_id) }}"
+  when: >
+    {% set v = states('input_text.door_last_photo').split('|') %}
+    {% set t = as_datetime(v[1]) if v | count > 1 else none %}
+    {{ as_local(t).isoformat() if t else '' }}
+triggers:
+  - trigger: conversation
+    command:
+      # extend with your own phrasings; optional words in [], alternatives in ()
+      - "wer war [als] (letzter|zuletzt) (an|vor) der (Tür|Haustür)"
+      - "wer war [heute] (an|vor) der (Tür|Haustür)"
+      - "war [heute] jemand (an|vor) der (Tür|Haustür)"
+      - "wer war da"
+      - "wen habe ich [heute] verpasst"
+      - "(zeig|zeige) [mir] (die letzte Person|den letzten Besucher)"
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ when | length > 0 }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ sel is not none }}"
+        then:
+          - action: light.turn_on
+            target: {entity_id: "{{ lig }}"}
+            data: {brightness: 150}
+            continue_on_error: true
+          - action: select.select_option
+            target: {entity_id: "{{ sel }}"}
+            data: {option: camera-door/last-person}
+            continue_on_error: true
+      - set_conversation_response: >
+          {% set t = as_datetime(when) %}{% set d = (now().date() - t.date()).days %}
+          {{ 'Heute' if d == 0 else ('Gestern' if d == 1 else 'Am ' ~ t.strftime('%d.%m.')) }}
+          um {{ t.strftime('%H:%M') }} Uhr: {{ states('input_text.door_last_person_description') }}
+    else:
+      - set_conversation_response: "Die Kamera hat noch keine Person erkannt."

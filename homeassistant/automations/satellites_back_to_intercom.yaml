@@ -1,0 +1,52 @@
+alias: "Satellites: camera/climate views back to the home (intercom) view"
+description: >
+  The ONLY place that switches phones back from temporary views. (1) live view open 20 s and the motion
+  automation is not running (opened by hand/voice): only this phone back. (2) last-person photo open 30 s:
+  only this phone. (3) event satellites_camera_back (sent by the motion automation): every phone still on the
+  live view. Phones on other pages are never switched.
+mode: parallel
+variables:
+  home_view:
+    select.satellite_living_dashboard_view: intercom/living
+    select.satellite_kid_dashboard_view: intercom/kid
+    select.satellite_studio_dashboard_view: intercom/studio
+triggers:
+  - trigger: state
+    entity_id: [select.satellite_living_dashboard_view, select.satellite_kid_dashboard_view, select.satellite_studio_dashboard_view]
+    to: camera-door/live
+    for: {seconds: 20}
+    id: live
+  - trigger: state
+    entity_id: [select.satellite_living_dashboard_view, select.satellite_kid_dashboard_view, select.satellite_studio_dashboard_view]
+    to: camera-door/last-person
+    for: {seconds: 30}
+    id: photo
+  - trigger: event
+    event_type: satellites_camera_back
+    id: end
+conditions:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: [photo, end]
+      # for "live": only if the motion automation is not currently running
+      - condition: template
+        value_template: "{{ state_attr('automation.door_motion_wakes_satellite_displays_with_live_view', 'current') | int(0) == 0 }}"
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: end
+        sequence:
+          - repeat:
+              for_each: "{{ home_view.keys() | select('is_state', 'camera-door/live') | list }}"
+              sequence:
+                - action: select.select_option
+                  target: {entity_id: "{{ repeat.item }}"}
+                  data: {option: "{{ home_view[repeat.item] }}"}
+                  continue_on_error: true
+    default:
+      - action: select.select_option
+        target: {entity_id: "{{ trigger.entity_id }}"}
+        data: {option: "{{ home_view[trigger.entity_id] }}"}
+        continue_on_error: true

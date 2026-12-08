@@ -1,0 +1,58 @@
+alias: "Door: person - photo and description"
+description: >
+  New Frigate person event (MQTT frigate/events, type new): remember the event id, take a snapshot
+  (alternating person_a/b.jpg so a false alarm never overwrites the last REAL photo), let a vision LLM
+  describe it in one short sentence. Only if a person is really visible: store the text, point the
+  "last person" camera at the new photo, and store "file|time|event id". 2 min cooldown.
+  The face NAME is added by a second automation (carport_face_name_mirror.yaml).
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: mqtt
+    topic: frigate/events
+    value_template: "{{ value_json.type }}|{{ value_json.after.camera }}|{{ value_json.after.label }}"
+    payload: "new|door|person"
+actions:
+  - variables:
+      eid: "{{ trigger.payload_json.after.id }}"
+      slot: "{{ 'b' if states('input_text.door_last_photo').startswith('person_a') else 'a' }}"
+      file: "/media/door_people/person_{{ 'b' if states('input_text.door_last_photo').startswith('person_a') else 'a' }}.jpg"
+  - action: input_text.set_value
+    target: {entity_id: input_text.door_person_event}
+    data: {value: "{{ eid }}|"}
+  - delay: {seconds: 2}            # the person is often still at the image edge when the event fires
+  - action: camera.snapshot
+    target: {entity_id: camera.door}
+    data: {filename: "{{ file }}"}
+  - action: llmvision.image_analyzer
+    data:
+      provider: <llm-vision-provider-id>
+      model: qwen3-vl:4b-instruct
+      message: >
+        Describe the person in ONE short German sentence of at most 12 words: clothing and what they
+        do or carry. No parentheses, no guesses about identity.
+        If no person is visible, write only: Keine Person erkennbar.
+      image_file: "{{ file }}"
+      target_width: 1280
+      max_tokens: 60
+      store_in_timeline: true
+    response_variable: analysis
+    continue_on_error: true
+  - variables:
+      text: "{{ (analysis.response_text if analysis is defined and analysis.response_text is defined else '') | replace('\n', ' ') | trim }}"
+  - if:
+      - condition: template
+        value_template: "{{ text | length > 0 and 'Keine Person' not in text }}"
+    then:
+      - action: input_text.set_value
+        target: {entity_id: input_text.door_last_person_description}
+        data: {value: "{{ text | truncate(230, True, '') }}"}
+      - action: local_file.update_file_path
+        target: {entity_id: camera.door_last_person}
+        data: {file_path: "{{ file }}"}
+      # set LAST: this triggers the name automation, the text is already in place
+      - action: input_text.set_value
+        target: {entity_id: input_text.door_last_photo}
+        data: {value: "person_{{ slot }}.jpg|{{ now().isoformat(timespec='seconds') }}|{{ eid }}"}
+  - event: llm_voice_prewarm        # the vision model evicted the voice model: load it again
+  - delay: {minutes: 2}

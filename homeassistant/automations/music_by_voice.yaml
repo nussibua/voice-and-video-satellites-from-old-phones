@@ -1,0 +1,52 @@
+# SIMPLIFIED EXAMPLE (the real one also handles pause/resume/stop/volume, room suffixes and more phrases).
+# Pattern: search across media types -> take the best URI -> answer IMMEDIATELY -> start playback
+# through an event so a slow provider (Spotify 429 rate limit) never blocks the voice answer.
+alias: "Music/audiobook by voice (Music Assistant)"
+mode: parallel
+variables:
+  player: media_player.satellite_living      # real version maps a spoken room to a player
+  query: "{{ trigger.slots.name | default('') | replace('Playlist','') | trim }}"
+triggers:
+  - trigger: conversation
+    id: playlist
+    command: ["spiel [die] {name} Playlist", "spiel {name} (auf|von) Spotify"]
+  - trigger: conversation
+    id: audiobook
+    command: ["spiel das Hörbuch {name}"]
+  - trigger: conversation
+    id: radio
+    command: ["spiel Radio {name}"]
+actions:
+  - action: music_assistant.search
+    data:
+      config_entry_id: <music-assistant-config-entry-id>
+      name: "{{ query }}"
+      media_type: "{{ {'playlist': ['playlist'], 'audiobook': ['audiobook'], 'radio': ['radio']}[trigger.id] }}"
+      limit: 3
+    response_variable: hits
+  - variables:
+      found: >
+        {% set ns = namespace(uri='') %}
+        {% for kind in ['playlists','audiobooks','podcasts','radio','artists','albums','tracks'] %}
+          {% if not ns.uri and hits.get(kind) %}{% set ns.uri = hits[kind][0].uri %}{% endif %}
+        {% endfor %}{{ ns.uri }}
+  - if:
+      - condition: template
+        value_template: "{{ found | length > 0 }}"
+    then:
+      # hand over to a second automation (mode: restart) that calls music_assistant.play_media
+      - event: ma_voice_play
+        event_data: {player: "{{ player }}", uri: "{{ found }}"}
+      - set_conversation_response: "Ich starte {{ query }}."
+    else:
+      - set_conversation_response: "{{ query }} habe ich nicht gefunden."
+---
+alias: "Music Assistant: start playback in the background"
+mode: restart
+triggers:
+  - trigger: event
+    event_type: ma_voice_play
+actions:
+  - action: music_assistant.play_media
+    target: {entity_id: "{{ trigger.event.data.player }}"}
+    data: {media_id: "{{ trigger.event.data.uri }}", enqueue: replace}

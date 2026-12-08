@@ -1,0 +1,87 @@
+alias: "Door: motion wakes satellite displays with live view"
+description: >
+  On motion or person at the door camera (06:00-22:00) the satellites wake their display and switch
+  (via the dashboard-view select) to the live-camera view. Stays while motion/person is active (max 90 s);
+  20 s after the end it fires satellites_camera_back. Rain/snow: only the person trigger counts.
+mode: restart
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.door_motion
+    to: "on"
+    id: motion
+  - trigger: state
+    entity_id: binary_sensor.door_person_occupancy
+    to: "on"
+    id: person
+conditions:
+  - condition: time
+    after: "06:00:00"
+    before: "22:00:00"
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: person
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: weather.forecast_home
+            state: [rainy, pouring, snowy, snowy-rainy, lightning-rainy, hail]
+actions:
+  - parallel:                      # keep the screensaver away while the camera is shown
+      - action: number.set_value
+        target: {entity_id: number.satellite_living_screensaver_timeout}
+        data: {value: 180}
+        continue_on_error: true
+      - action: number.set_value
+        target: {entity_id: number.satellite_kid_screensaver_timeout}
+        data: {value: 180}
+        continue_on_error: true
+      - action: number.set_value
+        target: {entity_id: number.satellite_studio_screensaver_timeout}
+        data: {value: 180}
+        continue_on_error: true
+  - parallel:                      # wake + switch view on every satellite
+      - sequence:
+          - action: light.turn_on
+            target: {entity_id: light.satellite_living_screen}
+            data: {brightness: 150}
+            continue_on_error: true
+          - action: select.select_option
+            target: {entity_id: select.satellite_living_dashboard_view}
+            data: {option: camera-door/live}
+            continue_on_error: true
+      - sequence:
+          - action: light.turn_on
+            target: {entity_id: light.satellite_kid_screen}
+            continue_on_error: true
+          - action: select.select_option
+            target: {entity_id: select.satellite_kid_dashboard_view}
+            data: {option: camera-door/live}
+            continue_on_error: true
+      - sequence:
+          - action: light.turn_on
+            target: {entity_id: light.satellite_studio_screen}
+            data: {brightness: 150}
+            continue_on_error: true
+          - action: select.select_option
+            target: {entity_id: select.satellite_studio_dashboard_view}
+            data: {option: camera-door/live}
+            continue_on_error: true
+  - wait_template: "{{ is_state('binary_sensor.door_motion','off') and is_state('binary_sensor.door_person_occupancy','off') }}"
+    timeout: {minutes: 1, seconds: 30}
+    continue_on_timeout: true
+  - delay: {seconds: 20}
+  - event: satellites_camera_back
+  - parallel:                      # normal screensaver timeout again
+      - action: number.set_value
+        target: {entity_id: number.satellite_living_screensaver_timeout}
+        data: {value: 20}
+        continue_on_error: true
+      - action: number.set_value
+        target: {entity_id: number.satellite_kid_screensaver_timeout}
+        data: {value: 20}
+        continue_on_error: true
+      - action: number.set_value
+        target: {entity_id: number.satellite_studio_screensaver_timeout}
+        data: {value: 20}
+        continue_on_error: true

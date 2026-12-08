@@ -1,0 +1,49 @@
+# Excerpt of a working Frigate config (door camera). Credentials removed.
+mqtt:
+  enabled: true
+  host: <mqtt-host>
+  port: 1883
+  # user/password: set via env or secrets, not in this file
+
+go2rtc:
+  streams:
+    door:                # restream the camera once, Frigate reads the local copy
+      - "rtsp://<camera-user>:<camera-password>@<camera-ip>/stream1"
+
+face_recognition:
+  enabled: true
+  model_size: large      # ArcFace; needs RAM
+
+detectors:
+  cpu:
+    type: cpu
+
+cameras:
+  door:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/door
+          roles: [detect, record]
+      hwaccel_args: preset-vaapi        # Intel iGPU
+      output_args:
+        record: preset-record-generic
+    detect:
+      enabled: true
+      width: 2304            # detect on the MAIN stream: faces are large enough to be named
+      height: 1296
+      fps: 5
+    motion:
+      enabled: true
+      threshold: 35          # insects in IR light
+      contour_area: 50
+      mask:
+        window_mask:
+          friendly_name: Window (reflections)
+          enabled: true
+          coordinates: 0.642,0.19,0.74,0.19,0.74,0.455,0.642,0.455   # example polygon
+    objects:
+      track: [person]
+      filters:
+        person:
+          min_area: 16000
+          # do NOT set min_score / threshold overrides here (see docs/06)

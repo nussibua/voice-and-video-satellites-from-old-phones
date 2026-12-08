@@ -1,0 +1,38 @@
+alias: "Door: face name for the last person"
+description: >
+  The ONLY place that writes a name into the description. (1) Frigate reports a face name (sub_label)
+  for the event whose id is stored in input_text.door_person_event -> store "id|name". (2) If the stored
+  photo belongs to exactly that event, prefix "Name: " to the description. Runs on a new name and on a new
+  photo, whichever comes first. Matching by event id (not by time window) avoids wrong names.
+mode: queued
+max: 10
+triggers:
+  - trigger: mqtt
+    topic: frigate/events
+    value_template: "{{ value_json.after.camera }}|{{ value_json.after.label }}|{{ 'name' if value_json.after.sub_label else '' }}"
+    payload: "door|person|name"
+    id: frigate
+  - trigger: state
+    entity_id: input_text.door_last_photo
+    id: photo
+actions:
+  - if:
+      - condition: trigger
+        id: frigate
+    then:
+      - variables:
+          new: "{% set a = trigger.payload_json.after %}{% set s = a.sub_label %}{{ a.id }}|{{ s if s is string else s[0] }}"
+      - condition: template
+        value_template: "{{ new.split('|')[0] == states('input_text.door_person_event').split('|')[0] and new != states('input_text.door_person_event') }}"
+      - action: input_text.set_value
+        target: {entity_id: input_text.door_person_event}
+        data: {value: "{{ new }}"}
+  - variables:
+      event: "{{ states('input_text.door_person_event').split('|') }}"
+      photo: "{{ states('input_text.door_last_photo').split('|') }}"
+      name: "{{ event[1] if event | count == 2 else '' }}"
+  - condition: template
+    value_template: "{{ name | length > 0 and photo | count == 3 and photo[2] == event[0] and not states('input_text.door_last_person_description').startswith(name ~ ':') }}"
+  - action: input_text.set_value
+    target: {entity_id: input_text.door_last_person_description}
+    data: {value: "{{ (name ~ ': ' ~ states('input_text.door_last_person_description')) | truncate(255, True, '') }}"}
