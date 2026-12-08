@@ -5,9 +5,13 @@ A write-up of a fully local, German-speaking smart-home voice setup built from
 by voice, a local LLM, and a door camera that **wakes the satellite displays on motion**
 and answers **"Who was at the door last?"** by voice.
 
+> **A German-language setup.** The household speaks German, so the voice commands, conversation sentences,
+> assistant replies, wake-word aliases and speech-recognition tuning in this repo are **German** ("Ruf das Wohnzimmer an",
+> "Wer war als letzter an der Haustür?"). The documentation is in English. To use another language, translate the
+> sentences in the automations and re-tune wake words and the Whisper `initial_prompt` for it.
+>
 > This is documentation plus sanitized examples, not a turn-key package.
 > Entity names, IPs and people are placeholders (`satellite_living`, `192.168.x.x`, `Person A`).
-> Voice phrases are German because the setup is; adapt the sentences to your language.
 
 ## What it does
 
