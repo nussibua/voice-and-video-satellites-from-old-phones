@@ -28,6 +28,15 @@
 * A vision model evicts the voice model from RAM -> pre-warm it again after vision calls.
 * Short answers: put the limit into the prompt *and* `max_tokens`.
 
+**Voice sentences that "do nothing"**
+* A conversation-trigger sentence only matches if the *whole* transcript fits. Whisper sometimes keeps the wake word
+  ("Okay Nabu, play radio ...") or a filler word at the start. Allow both as optional words in front of the command,
+  e.g. `[so|also|ok|okay] [nabu|jarvis|computer] (play|start) radio {name}`. Each `[...]` group allows only **one** word,
+  so use two groups for "okay" + wake word.
+* Put names of radio stations, audiobooks etc. into Whisper's word list (not whole sentences, see above).
+* Test a sentence without side effects: `conversation.process` with a non-existing name ("start radio Zzyzx") must answer
+  "not found"; "no intent match" means the sentence shape itself does not fit.
+
 **Privacy / publishing**
 * Before publishing anything from your own setup: replace IPs, hostnames, names, chat ids, tokens, keys;
   start a **fresh repo without history**; scan with `gitleaks`; read every file once.
